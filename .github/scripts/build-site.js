@@ -103,7 +103,8 @@ for (const f of folders) {
     <div class="boards">
       ${cards}
     </div>
-    <a href="../">Return to SideBOX</a></main></body>
+    <a href="../">Return to SideBOX</a></main><!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "e4dfe030a5f84469a8c147f537820980"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
 </html>
 `, 'utf8');
 }
