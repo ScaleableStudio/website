@@ -8,6 +8,9 @@
 //     the immediate subfolders of sidebox/. The date between <!--BUILT--> and <!--/BUILT--> is set to today.
 //   - Each folder: index.html is generated, listing every .html page in it.
 //   - Notes and settings (*.md, *.json) are used for the build but not published.
+//   - Search basics (Ken 2026-12-30): robots.txt, sitemap.xml (every page except listed:false and noindex ones) and one
+//     canonical tag per page, all from the address in sidebox/CNAME. A page over 2 MB is reported: Google reads no further,
+//     so a big picture belongs in its own file, not inside the page.
 //
 // Optional settings, per folder (all fields optional):
 //   sidebox.json  {"title": "...", "description": "...", "order": 1, "keepIndex": true}
@@ -122,5 +125,32 @@ if (fs.existsSync(landing)) {
   html = html.replace(/<!--BUILT-->[\s\S]*?<!--\/BUILT-->/, `<!--BUILT-->${today}<!--/BUILT-->`);
   fs.writeFileSync(landing, html, 'utf8');
 }
+
+// Search basics.
+const host = fs.readFileSync(path.join(src, 'CNAME'), 'utf8').trim();
+if (!/^[a-z0-9.-]+$/i.test(host)) throw new Error('sidebox/CNAME does not hold one host name');
+const GOOGLE_LIMIT = 2 * 1024 * 1024;
+const locs = [];
+(function walk(dir, rel) {
+  const hidden = readJson(path.join(src, rel, 'boards.json'));
+  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const file = path.join(dir, e.name);
+    if (e.isDirectory()) { walk(file, rel + e.name + '/'); continue; }
+    if (!/\.html?$/i.test(e.name)) continue;
+    let html = fs.readFileSync(file, 'utf8');
+    const url = `https://${host}/` + encodeURI(rel + (e.name.toLowerCase() === 'index.html' ? '' : e.name));
+    if (!/<link[^>]+rel=["']?canonical/i.test(html)) {
+      if (!/<head[^>]*>/i.test(html)) { console.warn(`warning: ${rel}${e.name}: no <head>, so no canonical tag`); }
+      // After the charset line when there is one: it must stay near the top of the file.
+      else html = html.replace(/<head[^>]*>(\s*<meta\s+charset=[^>]*>)?/i, m => `${m}<link rel="canonical" href="${esc(url)}">`);
+      fs.writeFileSync(file, html, 'utf8');
+    }
+    if (Buffer.byteLength(html) > GOOGLE_LIMIT) console.warn(`warning: ${rel}${e.name} is ${(Buffer.byteLength(html) / 1048576).toFixed(1)} MB; Google reads only the first 2 MB`);
+    if (!/<meta[^>]+noindex/i.test(html) && !(hidden[e.name] && hidden[e.name].listed === false)) locs.push(url);
+  }
+})(out, '');
+fs.writeFileSync(path.join(out, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: https://${host}/sitemap.xml\n`, 'utf8');
+fs.writeFileSync(path.join(out, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+  locs.map(u => `<url><loc>${esc(u)}</loc></url>`).join('\n') + '\n</urlset>\n', 'utf8');
 
 console.log(`SideBOX site built in _site: ${folders.length} folder(s)` + folders.map(f => `\n  ${f.name}: ${f.count} page(s) listed${f.keepIndex ? ' (own index)' : ''}`).join(''));
